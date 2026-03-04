@@ -1,5 +1,7 @@
 import express from 'express';
 
+import { sql } from './db/db';
+
 const PORT = 4000;
 
 const app = express();

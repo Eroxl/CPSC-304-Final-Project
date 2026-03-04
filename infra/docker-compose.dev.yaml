@@ -34,6 +34,7 @@ services:
     volumes:
       - ../backend/src:/backend/src
       - ../backend/package.json:/backend/package.json
+      - ../backend/migrations:/backend/migrations
     depends_on:
       - db
     networks:

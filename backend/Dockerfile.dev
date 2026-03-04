@@ -15,4 +15,4 @@ COPY . .
 EXPOSE 4000
 
 # Use tsx for hot reload with TypeScript support
-CMD ["npx", "tsx", "--watch", "src/index.ts"]
+CMD ["npm", "run", "dev"]
