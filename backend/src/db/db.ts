@@ -13,6 +13,14 @@ const sql = postgres({
     host: POSTGRES_HOST,
     database: POSTGRES_DB,
     port: parseInt(POSTGRES_PORT, 10),
+
+    transform: {
+        column: {
+            to: postgres.fromPascal,
+            from: postgres.toCamel,
+        },
+        undefined: null,
+    }
 });
 
 const initializeDatabase = async () => {
