@@ -1,0 +1,60 @@
+version: '3.9'
+
+services:
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile.dev
+    environment:
+      - BACKEND_URL=http://backend:4000
+      - NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:4000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../frontend/src:/frontend/src
+      - ../frontend/public:/frontend/public
+    depends_on:
+      - backend
+    networks:
+      - dev-network
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.dev
+    environment:
+      - NODE_ENV=development
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DB=${POSTGRES_DB:-dev_db}
+      - POSTGRES_HOST=db
+      - POSTGRES_PORT=5432
+    ports:
+      - "4000:4000"
+    volumes:
+      - ../backend/src:/backend/src
+      - ../backend/package.json:/backend/package.json
+    depends_on:
+      - db
+    networks:
+      - dev-network
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-dev_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_dev_data:/var/lib/postgresql/data
+    networks:
+      - dev-network
+
+volumes:
+  db_dev_data:
+
+networks:
+  dev-network:
+    driver: bridge
