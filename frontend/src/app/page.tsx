@@ -84,6 +84,8 @@ export default function Home() {
     <main className="min-h-screen p-10">
       <h1 className="text-3xl font-bold mb-6">Food Truck App</h1>
 
+      Example text
+
       {error ? (
         <p>{error}</p>
       ) : (
