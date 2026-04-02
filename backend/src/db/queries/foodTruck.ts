@@ -9,6 +9,13 @@ type FoodTruck = {
     fuelType: FuelType;
 }
 
+const FOOD_TRUCK_COLUMNS = sql`
+    licenseplatenumber AS license_plate_number,
+    truckname AS truck_name,
+    cuisinetype AS cuisine_type,
+    fueltype AS fuel_type
+`;
+
 const insertFoodTruck = async (
     licensePlateNumber: string,
     truckName: string,
@@ -21,21 +28,92 @@ const insertFoodTruck = async (
     `;
 };
 
+const getAllFoodTrucks = async () => {
+    const result = await sql`
+        SELECT ${FOOD_TRUCK_COLUMNS}
+        FROM FoodTruck
+    `;
+
+    return result as unknown as FoodTruck[];
+};
+
+const searchFoodTrucks = async (query: string) => {
+    const pattern = `%${query}%`;
+    const result = await sql`
+        SELECT ${FOOD_TRUCK_COLUMNS}
+        FROM FoodTruck
+        WHERE truckname ILIKE ${pattern}
+           OR licenseplatenumber ILIKE ${pattern}
+    `;
+
+    return result as unknown as FoodTruck[];
+};
+
+type GroupByField = 'fuelType' | 'cuisineType';
+
+type FoodTruckGroup = {
+    groupValue: string;
+    count: number;
+    trucks: FoodTruck[];
+};
+
+const groupFoodTrucksBy = async (field: GroupByField): Promise<FoodTruckGroup[]> => {
+    const column = field === 'fuelType' ? 'fueltype' : 'cuisinetype';
+
+    const result = await sql`
+        SELECT ${sql(column)} AS group_value, COUNT(*)::int AS count
+        FROM FoodTruck
+        GROUP BY ${sql(column)}
+        ORDER BY count DESC
+    `;
+    const groups = result as unknown as { groupValue: string; count: number }[];
+
+    const groupsWithTrucks: FoodTruckGroup[] = [];
+    for (const group of groups) {
+        const trucks = await sql`
+            SELECT ${FOOD_TRUCK_COLUMNS}
+            FROM FoodTruck
+            WHERE ${sql(column)} = ${group.groupValue}
+        `;
+        groupsWithTrucks.push({
+            ...group,
+            trucks: trucks as unknown as FoodTruck[],
+        });
+    }
+    return groupsWithTrucks;
+};
+
 const getFoodTruckByLicensePlate = async (
     licensePlateNumber: string
 ) => {
     const result = await sql`
-        SELECT licensePlateNumber, truckName, cuisineType, fuelType
+        SELECT ${FOOD_TRUCK_COLUMNS}
         FROM FoodTruck
-        WHERE licensePlateNumber = ${licensePlateNumber}
+        WHERE licenseplatenumber = ${licensePlateNumber}
     `;
 
     if (result.length === 0) return null;
 
     return result[0] as FoodTruck;
-}
+};
+
+const deleteFoodTruck = async (licensePlateNumber: string) => {
+    const result = await sql`
+        DELETE FROM FoodTruck
+        WHERE licenseplatenumber = ${licensePlateNumber}
+        RETURNING licenseplatenumber
+    `;
+
+    return result.length > 0;
+};
 
 export {
     insertFoodTruck,
+    getAllFoodTrucks,
+    searchFoodTrucks,
+    groupFoodTrucksBy,
     getFoodTruckByLicensePlate,
+    deleteFoodTruck,
 };
+
+export type { GroupByField };
