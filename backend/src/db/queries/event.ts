@@ -474,17 +474,10 @@ const getTrucksScheduledForAllEvents = async () => {
     return result as unknown as ScheduledTruck[];
 };
 
-/**
- * Nested group by: trucks → their events → staff at each event
- * With HAVING filters:
- *   - minTruckEvents: only trucks scheduled at >= N events
- *   - minStaffEvents: only staff working at >= N events (across all events)
- */
 const getEventsGroupedByTruck = async (
     minTruckEvents: number = 1,
     minStaffEvents: number = 1,
 ): Promise<TruckEventStaff[]> => {
-    // Get trucks that have at least minTruckEvents events (HAVING on trucks)
     const trucks = await sql`
         SELECT
             ft.licenseplatenumber AS license_plate_number,
@@ -502,7 +495,6 @@ const getEventsGroupedByTruck = async (
     for (const truck of trucks) {
         const t = truck as unknown as { licensePlateNumber: string; truckName: string; eventCount: number };
 
-        // Get events for this truck
         const events = await sql`
             SELECT
                 e.name AS event_name,
@@ -520,7 +512,6 @@ const getEventsGroupedByTruck = async (
         for (const event of events) {
             const ev = event as unknown as { eventName: string; date: string; startTime: string; endTime: string };
 
-            // Get staff working shifts on this truck, filtered by HAVING >= minStaffEvents
             const staff = await sql`
                 SELECT
                     st.employeenumber AS employee_number,
