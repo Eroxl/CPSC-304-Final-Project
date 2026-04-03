@@ -24,6 +24,8 @@ services:
       dockerfile: Dockerfile.dev
     environment:
       - NODE_ENV=development
+      - RUN_SEED_ON_STARTUP=true
+      - SEED_FILE=001_seed_demo_data.sql
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
       - POSTGRES_DB=${POSTGRES_DB:-dev_db}
@@ -35,6 +37,7 @@ services:
       - ../backend/src:/backend/src
       - ../backend/package.json:/backend/package.json
       - ../backend/migrations:/backend/migrations
+      - ../backend/seeds:/backend/seeds
     depends_on:
       - db
     networks:
