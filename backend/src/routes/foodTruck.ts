@@ -7,8 +7,12 @@ import {
     getFoodTruckByLicensePlate,
     insertFoodTruck,
     deleteFoodTruck,
+    getEventsForFoodTruck,
 } from '../db/queries/foodTruck';
 import type { GroupByField } from '../db/queries/foodTruck';
+import { getAllStaff, getStaffByEmployeeNumber, insertStaff, deleteStaff } from '../db/queries/event';
+
+const generateRandomEmployeeNumber = () => Math.floor(100000 + Math.random() * 900000);
 
 const router = Router();
 
@@ -41,9 +45,98 @@ router.get('/', async (req, res) => {
     }
 });
 
+router.get('/staff', async (_req, res) => {
+    try {
+        const staff = await getAllStaff();
+        res.json(staff);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to fetch staff' });
+    }
+});
+
+router.post('/staff', async (req, res) => {
+    const { employeeNumber, name, phone, roleType } = req.body;
+
+    if (!name || !phone || !roleType) {
+        res.status(400).json({ error: 'Missing required fields: name, phone, roleType' });
+        return;
+    }
+
+    let resolvedEmployeeNumber: number | null = null;
+
+    if (employeeNumber != null && employeeNumber !== '') {
+        const parsedEmployeeNumber = Number(employeeNumber);
+        if (!Number.isInteger(parsedEmployeeNumber)) {
+            res.status(400).json({ error: 'employeeNumber must be an integer' });
+            return;
+        }
+        resolvedEmployeeNumber = parsedEmployeeNumber;
+    }
+
+    if (roleType !== 'Chef' && roleType !== 'Cashier' && roleType !== 'Driver') {
+        res.status(400).json({ error: 'roleType must be one of: Chef, Cashier, Driver' });
+        return;
+    }
+
+    try {
+        if (resolvedEmployeeNumber == null) {
+            for (let attempts = 0; attempts < 20; attempts++) {
+                const candidate = generateRandomEmployeeNumber();
+                const existing = await getStaffByEmployeeNumber(candidate);
+                if (!existing) {
+                    resolvedEmployeeNumber = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (resolvedEmployeeNumber == null) {
+            res.status(500).json({ error: 'Failed to generate a unique employee number' });
+            return;
+        }
+
+        await insertStaff(resolvedEmployeeNumber, String(name), String(phone), roleType);
+        res.status(201).json({
+            employeeNumber: resolvedEmployeeNumber,
+            name,
+            phone,
+            roleType,
+        });
+    } catch (err: any) {
+        console.error(err);
+        if (err.code === '23505') {
+            res.status(409).json({ error: 'A staff member with that employee number or phone already exists' });
+            return;
+        }
+        res.status(500).json({ error: 'Failed to create staff member' });
+    }
+});
+
+router.delete('/staff/:employeeNumber', async (req, res) => {
+    const parsedEmployeeNumber = Number(req.params.employeeNumber);
+    if (!Number.isInteger(parsedEmployeeNumber)) {
+        res.status(400).json({ error: 'employeeNumber must be an integer' });
+        return;
+    }
+
+    try {
+        const deleted = await deleteStaff(parsedEmployeeNumber);
+        if (!deleted) {
+            res.status(404).json({ error: 'Staff member not found' });
+            return;
+        }
+        res.status(204).send();
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to delete staff member' });
+    }
+});
+
 router.get('/:licensePlate', async (req, res) => {
     try {
-        const foodTruck = await getFoodTruckByLicensePlate(req.params.licensePlate);
+        const licensePlate = req.params.licensePlate.trim();
+        const foodTruck = await getFoodTruckByLicensePlate(licensePlate);
         if (!foodTruck) {
             res.status(404).json({ error: 'Food truck not found' });
             return;
@@ -52,6 +145,23 @@ router.get('/:licensePlate', async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to fetch food truck' });
+    }
+});
+
+router.get('/:licensePlate/events', async (req, res) => {
+    try {
+        const licensePlate = req.params.licensePlate.trim();
+        const foodTruck = await getFoodTruckByLicensePlate(licensePlate);
+        if (!foodTruck) {
+            res.status(404).json({ error: 'Food truck not found' });
+            return;
+        }
+
+        const events = await getEventsForFoodTruck(licensePlate);
+        res.json(events);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to fetch food truck events' });
     }
 });
 
@@ -83,7 +193,8 @@ router.post('/', async (req, res) => {
 
 router.delete('/:licensePlate', async (req, res) => {
     try {
-        const deleted = await deleteFoodTruck(req.params.licensePlate);
+        const licensePlate = req.params.licensePlate.trim();
+        const deleted = await deleteFoodTruck(licensePlate);
         if (!deleted) {
             res.status(404).json({ error: 'Food truck not found' });
             return;

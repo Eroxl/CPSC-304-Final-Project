@@ -1,4 +1,5 @@
-import FoodTruckManager from './FoodTruckManager'
+import Link from 'next/link'
+import FoodTruckManager from '../components/FoodTruckManager'
 
 const API_URL = `${process.env.BACKEND_URL}/food-trucks`
 
@@ -19,7 +20,9 @@ export default async function Home() {
   return (
     <main className="min-h-screen py-12 px-6">
       <div className="max-w-3xl mx-auto">
-        <h1 className="text-2xl font-semibold text-gray-900 mb-8">Food Truck Manager</h1>
+        <div className="flex items-center justify-between mb-8">
+          <h1 className="text-2xl font-semibold text-gray-900">Food Truck Manager</h1>
+        </div>
         <FoodTruckManager initialTrucks={initialTrucks} />
       </div>
     </main>

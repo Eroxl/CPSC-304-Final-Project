@@ -2,12 +2,20 @@ import { sql } from '../db';
 
 type FuelType = 'Diesel' | 'Gasoline' | 'Electric' | 'Hybrid';
 
-type FoodTruck = {
+export type FoodTruck = {
     licensePlateNumber: string;
     truckName: string;
     cuisineType: string;
     fuelType: FuelType;
 }
+
+type ScheduledEvent = {
+    name: string;
+    address: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+};
 
 const FOOD_TRUCK_COLUMNS = sql`
     licenseplatenumber AS license_plate_number,
@@ -86,10 +94,12 @@ const groupFoodTrucksBy = async (field: GroupByField): Promise<FoodTruckGroup[]>
 const getFoodTruckByLicensePlate = async (
     licensePlateNumber: string
 ) => {
+    const normalizedPlate = licensePlateNumber.trim();
+
     const result = await sql`
         SELECT ${FOOD_TRUCK_COLUMNS}
         FROM FoodTruck
-        WHERE licenseplatenumber = ${licensePlateNumber}
+        WHERE LOWER(TRIM(licenseplatenumber)) = LOWER(${normalizedPlate})
     `;
 
     if (result.length === 0) return null;
@@ -98,13 +108,34 @@ const getFoodTruckByLicensePlate = async (
 };
 
 const deleteFoodTruck = async (licensePlateNumber: string) => {
+    const normalizedPlate = licensePlateNumber.trim();
+
     const result = await sql`
         DELETE FROM FoodTruck
-        WHERE licenseplatenumber = ${licensePlateNumber}
+        WHERE LOWER(TRIM(licenseplatenumber)) = LOWER(${normalizedPlate})
         RETURNING licenseplatenumber
     `;
 
     return result.length > 0;
+};
+
+const getEventsForFoodTruck = async (licensePlateNumber: string) => {
+    const normalizedPlate = licensePlateNumber.trim();
+
+    const result = await sql`
+        SELECT
+            e.name,
+            e.address,
+            e.date,
+            e.starttime AS start_time,
+            e.endtime AS end_time
+        FROM Event e
+        JOIN Schedules s ON e.name = s.eventname
+        WHERE LOWER(TRIM(s.licenseplatenumber)) = LOWER(${normalizedPlate})
+        ORDER BY e.date, e.starttime
+    `;
+
+    return result as unknown as ScheduledEvent[];
 };
 
 export {
@@ -114,6 +145,7 @@ export {
     groupFoodTrucksBy,
     getFoodTruckByLicensePlate,
     deleteFoodTruck,
+    getEventsForFoodTruck,
 };
 
 export type { GroupByField };

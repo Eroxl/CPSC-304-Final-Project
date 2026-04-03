@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import FoodTruckTable from '@/components/food-truck/FoodTruckTable'
 
 const API_URL = `${process.env.NEXT_PUBLIC_BACKEND_URL}/food-trucks`
 
@@ -23,48 +24,6 @@ type FoodTruckGroup = {
 type GroupByField = 'none' | 'fuelType' | 'cuisineType'
 
 const FUEL_TYPES: FuelType[] = ['Diesel', 'Gasoline', 'Electric', 'Hybrid']
-
-function TruckTable({ trucks, onDelete, onRowClick }: { trucks: FoodTruck[]; onDelete: (lp: string) => void; onRowClick: (lp: string) => void }) {
-  if (trucks.length === 0) {
-    return <p className="px-6 py-8 text-gray-400 text-sm text-center">No food trucks found.</p>
-  }
-
-  return (
-    <table className="w-full text-sm">
-      <thead>
-        <tr className="border-b border-gray-200 text-left text-gray-500 text-xs uppercase tracking-wide">
-          <th className="px-6 py-3 font-medium">License Plate</th>
-          <th className="px-6 py-3 font-medium">Name</th>
-          <th className="px-6 py-3 font-medium">Cuisine</th>
-          <th className="px-6 py-3 font-medium">Fuel</th>
-          <th className="px-6 py-3"></th>
-        </tr>
-      </thead>
-      <tbody>
-        {trucks.map((truck) => (
-          <tr
-            key={truck.licensePlateNumber}
-            onClick={() => onRowClick(truck.licensePlateNumber)}
-            className="border-b border-gray-100 last:border-0 hover:bg-gray-50 transition-colors cursor-pointer"
-          >
-            <td className="px-6 py-3 font-mono text-black">{truck.licensePlateNumber}</td>
-            <td className="px-6 py-3 text-gray-900">{truck.truckName}</td>
-            <td className="px-6 py-3 text-gray-600">{truck.cuisineType}</td>
-            <td className="px-6 py-3 text-gray-600">{truck.fuelType}</td>
-            <td className="px-6 py-3 text-right">
-              <button
-                onClick={(e) => { e.stopPropagation(); onDelete(truck.licensePlateNumber) }}
-                className="text-red-500 hover:text-red-700 text-xs font-medium transition-colors hover:cursor-pointer"
-              >
-                Delete
-              </button>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
 
 export default function FoodTruckManager({ initialTrucks }: { initialTrucks: FoodTruck[] }) {
   const [foodTrucks, setFoodTrucks] = useState<FoodTruck[]>(initialTrucks)
@@ -176,7 +135,7 @@ export default function FoodTruckManager({ initialTrucks }: { initialTrucks: Foo
   return (
     <>
       <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6 mb-8">
-        <h2 className="text-lg font-medium text-gray-800 mb-4">Add a Food Truck</h2>
+        <h2 className="text-lg font-semibold text-gray-900 mb-4">Add a Food Truck</h2>
         <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input
             type="text"
@@ -231,7 +190,7 @@ export default function FoodTruckManager({ initialTrucks }: { initialTrucks: Foo
 
       <div className="bg-white rounded-lg border border-gray-200 shadow-sm">
         <div className="px-6 py-4 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center gap-3">
-          <h2 className="text-lg font-medium text-gray-800 mr-auto">Food Trucks</h2>
+          <h2 className="text-lg font-semibold text-gray-900 mr-auto">Food Trucks</h2>
           <input
             type="text"
             placeholder="Search by name or plate..."
@@ -269,7 +228,12 @@ export default function FoodTruckManager({ initialTrucks }: { initialTrucks: Foo
                     <span className="text-sm font-medium text-gray-700">{group.groupValue}</span>
                     <span className="text-xs text-gray-400">({group.count})</span>
                   </div>
-                  <TruckTable trucks={group.trucks} onDelete={handleDelete} onRowClick={handleRowClick} />
+                  <FoodTruckTable
+                    trucks={group.trucks}
+                    onDelete={handleDelete}
+                    onRowClick={handleRowClick}
+                    emptyMessage="No food trucks found."
+                  />
                 </div>
               ))}
             </div>
@@ -279,7 +243,12 @@ export default function FoodTruckManager({ initialTrucks }: { initialTrucks: Foo
             {search ? 'No food trucks match your search.' : 'No food trucks yet. Add one above!'}
           </p>
         ) : (
-          <TruckTable trucks={foodTrucks} onDelete={handleDelete} onRowClick={handleRowClick} />
+          <FoodTruckTable
+            trucks={foodTrucks}
+            onDelete={handleDelete}
+            onRowClick={handleRowClick}
+            emptyMessage="No food trucks found."
+          />
         )}
       </div>
     </>
