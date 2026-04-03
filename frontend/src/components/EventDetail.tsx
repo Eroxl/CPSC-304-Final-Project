@@ -2,6 +2,11 @@
 
 import { useMemo, useState } from 'react'
 import AssignedTrucksTable from '@/components/events/AssignedTrucksTable'
+import {
+  formatDisplayAddress,
+  formatDisplayDate,
+  formatEventTimeRange,
+} from '@/components/shared/displayFormatters'
 
 type FuelType = 'Diesel' | 'Gasoline' | 'Electric' | 'Hybrid'
 
@@ -125,15 +130,15 @@ export default function EventDetail({
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           <div>
             <dt className="text-gray-500">Address</dt>
-            <dd className="mt-1 text-gray-900">{event.address}</dd>
+            <dd className="mt-1 text-gray-900">{formatDisplayAddress(event.address)}</dd>
           </div>
           <div>
             <dt className="text-gray-500">Date</dt>
-            <dd className="mt-1 text-gray-900">{event.date}</dd>
+            <dd className="mt-1 text-gray-900">{formatDisplayDate(event.date)}</dd>
           </div>
           <div>
             <dt className="text-gray-500">Time</dt>
-            <dd className="mt-1 text-gray-900">{event.startTime} - {event.endTime}</dd>
+            <dd className="mt-1 text-gray-900">{formatEventTimeRange(event.startTime, event.endTime)}</dd>
           </div>
         </dl>
       </div>

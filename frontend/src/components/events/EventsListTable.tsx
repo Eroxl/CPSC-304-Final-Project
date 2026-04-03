@@ -1,4 +1,9 @@
 import DataTable from '@/components/shared/DataTable'
+import {
+  formatDisplayAddress,
+  formatDisplayDate,
+  formatEventTimeRange,
+} from '@/components/shared/displayFormatters'
 
 type Event = {
   name: string
@@ -11,10 +16,12 @@ type Event = {
 export default function EventsListTable({
   events,
   onDelete,
+  onEdit,
   onEventClick,
 }: {
   events: Event[]
   onDelete: (eventName: string) => void
+  onEdit: (event: Event) => void
   onEventClick: (eventName: string) => void
 }) {
   return (
@@ -34,19 +41,19 @@ export default function EventsListTable({
           id: 'address',
           header: 'Address',
           cellClassName: 'text-gray-600',
-          render: (event) => event.address,
+          render: (event) => formatDisplayAddress(event.address),
         },
         {
           id: 'date',
           header: 'Date',
           cellClassName: 'text-gray-600',
-          render: (event) => event.date,
+          render: (event) => formatDisplayDate(event.date),
         },
         {
           id: 'time',
           header: 'Time',
           cellClassName: 'text-gray-600',
-          render: (event) => `${event.startTime} - ${event.endTime}`,
+          render: (event) => formatEventTimeRange(event.startTime, event.endTime),
         },
         {
           id: 'actions',
@@ -54,15 +61,26 @@ export default function EventsListTable({
           headerClassName: 'text-right',
           cellClassName: 'text-right',
           render: (event) => (
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                onDelete(event.name)
-              }}
-              className="text-red-600 hover:text-red-700 text-xs font-medium transition-colors"
-            >
-              Delete
-            </button>
+            <div className="flex items-center justify-end gap-3">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onEdit(event)
+                }}
+                className="text-blue-600 hover:text-blue-700 text-xs font-medium transition-colors"
+              >
+                Edit
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onDelete(event.name)
+                }}
+                className="text-red-600 hover:text-red-700 text-xs font-medium transition-colors"
+              >
+                Delete
+              </button>
+            </div>
           ),
         },
       ]}

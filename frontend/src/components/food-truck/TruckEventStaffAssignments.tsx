@@ -1,3 +1,9 @@
+import {
+  formatDisplayAddress,
+  formatDisplayDate,
+  formatEventTimeRange,
+} from '@/components/shared/displayFormatters'
+
 type Staff = {
   employeeNumber: number
   name: string
@@ -51,9 +57,13 @@ export default function TruckEventStaffAssignments({
           <div key={event.name} className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-4">
               <h3 className="text-base font-medium text-gray-900">{event.name}</h3>
-              <span className="text-xs text-gray-500">{event.date}</span>
-              <span className="text-xs text-gray-500">{event.startTime} - {event.endTime}</span>
-              <span className="text-xs text-gray-500 sm:ml-auto">{event.address}</span>
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                {formatDisplayDate(event.date)}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                {formatEventTimeRange(event.startTime, event.endTime)}
+              </span>
+              <span className="text-xs text-gray-500 sm:ml-auto">{formatDisplayAddress(event.address)}</span>
             </div>
 
             <form onSubmit={(e) => onAssign(e, event.name)} className="flex flex-col sm:flex-row gap-3">

@@ -4,6 +4,7 @@ import {
     getAllEvents,
     getEventByName,
     insertEvent,
+    updateEventByName,
     deleteEvent,
     getTrucksScheduledForEvent,
     getAllStaff,
@@ -14,10 +15,22 @@ import {
     assignTruckToEvent,
     unassignTruckFromEvent,
     getEventsGroupedByTruck,
+    getTrucksScheduledForAllEvents,
+    getTrucksWithAtLeastThreeEvents,
 } from '../db/queries/event';
 import { getFoodTruckByLicensePlate } from '../db/queries/foodTruck';
 
 const router = Router();
+
+const decodeEventNameParam = (rawName: string) => {
+    const trimmed = rawName.trim();
+
+    try {
+        return decodeURIComponent(trimmed);
+    } catch {
+        return trimmed;
+    }
+};
 
 router.get('/', async (req, res) => {
     try {
@@ -39,9 +52,29 @@ router.get('/', async (req, res) => {
     }
 });
 
+router.get('/reports/trucks-at-all-events', async (_req, res) => {
+    try {
+        const trucks = await getTrucksScheduledForAllEvents();
+        res.json(trucks);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to fetch trucks scheduled for all events' });
+    }
+});
+
+router.get('/reports/trucks-with-three-plus-events', async (_req, res) => {
+    try {
+        const trucks = await getTrucksWithAtLeastThreeEvents();
+        res.json(trucks);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to fetch trucks with at least three scheduled events' });
+    }
+});
+
 router.get('/:name', async (req, res) => {
     try {
-        const eventName = req.params.name.trim();
+        const eventName = decodeEventNameParam(req.params.name);
         const event = await getEventByName(eventName);
         if (!event) {
             res.status(404).json({ error: 'Event not found' });
@@ -56,7 +89,7 @@ router.get('/:name', async (req, res) => {
 
 router.get('/:name/trucks', async (req, res) => {
     try {
-        const eventName = req.params.name.trim();
+        const eventName = decodeEventNameParam(req.params.name);
         const event = await getEventByName(eventName);
         if (!event) {
             res.status(404).json({ error: 'Event not found' });
@@ -73,7 +106,7 @@ router.get('/:name/trucks', async (req, res) => {
 
 router.get('/:name/staff', async (req, res) => {
     try {
-        const eventName = req.params.name.trim();
+        const eventName = decodeEventNameParam(req.params.name);
         const event = await getEventByName(eventName);
         if (!event) {
             res.status(404).json({ error: 'Event not found' });
@@ -90,7 +123,7 @@ router.get('/:name/staff', async (req, res) => {
 
 router.get('/:name/trucks/:licensePlate/staff', async (req, res) => {
     try {
-        const eventName = req.params.name.trim();
+        const eventName = decodeEventNameParam(req.params.name);
         const event = await getEventByName(eventName);
         if (!event) {
             res.status(404).json({ error: 'Event not found' });
@@ -127,7 +160,7 @@ router.post('/:name/trucks/:licensePlate/staff', async (req, res) => {
     }
 
     try {
-        const eventName = req.params.name.trim();
+        const eventName = decodeEventNameParam(req.params.name);
         const event = await getEventByName(eventName);
         if (!event) {
             res.status(404).json({ error: 'Event not found' });
@@ -169,7 +202,7 @@ router.delete('/:name/trucks/:licensePlate/staff/:employeeNumber', async (req, r
     }
 
     try {
-        const eventName = req.params.name.trim();
+        const eventName = decodeEventNameParam(req.params.name);
         const event = await getEventByName(eventName);
         if (!event) {
             res.status(404).json({ error: 'Event not found' });
@@ -205,7 +238,7 @@ router.post('/:name/trucks', async (req, res) => {
     }
 
     try {
-        const eventName = req.params.name.trim();
+        const eventName = decodeEventNameParam(req.params.name);
         const event = await getEventByName(eventName);
         if (!event) {
             res.status(404).json({ error: 'Event not found' });
@@ -232,7 +265,7 @@ router.post('/:name/trucks', async (req, res) => {
 
 router.delete('/:name/trucks/:licensePlate', async (req, res) => {
     try {
-        const eventName = req.params.name.trim();
+        const eventName = decodeEventNameParam(req.params.name);
         const event = await getEventByName(eventName);
         if (!event) {
             res.status(404).json({ error: 'Event not found' });
@@ -277,9 +310,61 @@ router.post('/', async (req, res) => {
     }
 });
 
+router.put('/:name', async (req, res) => {
+    const allowedFields = ['address', 'date', 'startTime', 'endTime'];
+    const body = req.body;
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        res.status(400).json({ error: 'Request body must be an object with updatable event fields' });
+        return;
+    }
+
+    const unknownFields = Object.keys(body).filter((field) => !allowedFields.includes(field));
+    if (unknownFields.length > 0) {
+        res.status(400).json({ error: `Unsupported fields: ${unknownFields.join(', ')}` });
+        return;
+    }
+
+    const patch: { address?: string; date?: string; startTime?: string; endTime?: string } = {};
+
+    for (const field of allowedFields) {
+        if (body[field] === undefined) continue;
+
+        if (typeof body[field] !== 'string' || body[field].trim() === '') {
+            res.status(400).json({ error: `${field} must be a non-empty string when provided` });
+            return;
+        }
+
+        patch[field as keyof typeof patch] = body[field].trim();
+    }
+
+    if (Object.keys(patch).length === 0) {
+        res.status(400).json({ error: 'Provide at least one field to update: address, date, startTime, endTime' });
+        return;
+    }
+
+    try {
+        const eventName = decodeEventNameParam(req.params.name);
+        const updatedEvent = await updateEventByName(eventName, patch);
+        if (!updatedEvent) {
+            res.status(404).json({ error: 'Event not found' });
+            return;
+        }
+
+        res.json(updatedEvent);
+    } catch (err: any) {
+        console.error(err);
+        if (err.code === '23503') {
+            res.status(400).json({ error: 'The specified location address does not exist' });
+            return;
+        }
+        res.status(500).json({ error: 'Failed to update event' });
+    }
+});
+
 router.delete('/:name', async (req, res) => {
     try {
-        const eventName = req.params.name.trim();
+        const eventName = decodeEventNameParam(req.params.name);
         const deleted = await deleteEvent(eventName);
         if (!deleted) {
             res.status(404).json({ error: 'Event not found' });

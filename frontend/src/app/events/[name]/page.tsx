@@ -21,7 +21,14 @@ type FoodTruck = {
 }
 
 export default async function EventPage({ params }: { params: Promise<{ name: string }> }) {
-  const { name } = await params
+  const { name: rawName } = await params
+  let name = rawName
+
+  try {
+    name = decodeURIComponent(rawName)
+  } catch {
+    name = rawName
+  }
 
   let initialEvent: Event | null = null
   let initialAssignedTrucks: FoodTruck[] = []

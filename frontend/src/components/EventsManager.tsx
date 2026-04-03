@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import EventCreateForm from '@/components/events/EventCreateForm'
 import EventsListTable from '@/components/events/EventsListTable'
 import GroupedEventsView from '@/components/events/GroupedEventsView'
+import { formatDisplayAddress } from '@/components/shared/displayFormatters'
 
 const API_URL = `${process.env.NEXT_PUBLIC_BACKEND_URL}/events`
 const LOCATIONS_URL = `${process.env.NEXT_PUBLIC_BACKEND_URL}/locations`
@@ -45,6 +46,19 @@ type Location = {
   pricePerHour: string
 }
 
+type FoodTruck = {
+  licensePlateNumber: string
+  truckName: string
+  cuisineType: string
+  fuelType: string
+}
+
+type TruckEventCount = {
+  licensePlateNumber: string
+  truckName: string
+  totalEvents: number
+}
+
 type ViewMode = 'list' | 'grouped'
 
 export default function EventsManager({ initialEvents }: { initialEvents: Event[] }) {
@@ -57,6 +71,10 @@ export default function EventsManager({ initialEvents }: { initialEvents: Event[
   const [viewMode, setViewMode] = useState<ViewMode>('list')
   const [minTruckEvents, setMinTruckEvents] = useState(1)
   const [minStaffEvents, setMinStaffEvents] = useState(1)
+  const [divisionTrucks, setDivisionTrucks] = useState<FoodTruck[]>([])
+  const [divisionLoading, setDivisionLoading] = useState(false)
+  const [havingRows, setHavingRows] = useState<TruckEventCount[]>([])
+  const [havingLoading, setHavingLoading] = useState(false)
 
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
@@ -64,6 +82,13 @@ export default function EventsManager({ initialEvents }: { initialEvents: Event[
   const [startTime, setStartTime] = useState('')
   const [endTime, setEndTime] = useState('')
   const [formError, setFormError] = useState('')
+
+  const [editingEvent, setEditingEvent] = useState<Event | null>(null)
+  const [editAddress, setEditAddress] = useState('')
+  const [editDate, setEditDate] = useState('')
+  const [editStartTime, setEditStartTime] = useState('')
+  const [editEndTime, setEditEndTime] = useState('')
+  const [editFormError, setEditFormError] = useState('')
 
   const [locations, setLocations] = useState<Location[]>([])
   const [showLocationForm, setShowLocationForm] = useState(false)
@@ -204,6 +229,90 @@ export default function EventsManager({ initialEvents }: { initialEvents: Event[
     }
   }
 
+  const handleFetchTrucksAtAllEvents = async () => {
+    try {
+      setDivisionLoading(true)
+      const res = await fetch(`${API_URL}/reports/trucks-at-all-events`)
+      if (!res.ok) throw new Error('Failed to fetch trucks at every event')
+      const data = await res.json()
+      setDivisionTrucks(data)
+      setError('')
+    } catch (err) {
+      setError(String(err))
+      setDivisionTrucks([])
+    } finally {
+      setDivisionLoading(false)
+    }
+  }
+
+  const handleFetchTrucksWithThreePlusEvents = async () => {
+    try {
+      setHavingLoading(true)
+      const res = await fetch(`${API_URL}/reports/trucks-with-three-plus-events`)
+      if (!res.ok) throw new Error('Failed to fetch trucks with at least three events')
+      const data = await res.json()
+      setHavingRows(data)
+      setError('')
+    } catch (err) {
+      setError(String(err))
+      setHavingRows([])
+    } finally {
+      setHavingLoading(false)
+    }
+  }
+
+  const handleStartEdit = (event: Event) => {
+    setEditingEvent(event)
+    setEditAddress(event.address)
+    setEditDate(event.date)
+    setEditStartTime(event.startTime)
+    setEditEndTime(event.endTime)
+    setEditFormError('')
+  }
+
+  const handleCancelEdit = () => {
+    setEditingEvent(null)
+    setEditFormError('')
+  }
+
+  const handleUpdate = async (e: React.FormEvent) => {
+    e.preventDefault()
+
+    if (!editingEvent) return
+
+    setEditFormError('')
+
+    const patch: Partial<Omit<Event, 'name'>> = {}
+    if (editAddress !== editingEvent.address) patch.address = editAddress
+    if (editDate !== editingEvent.date) patch.date = editDate
+    if (editStartTime !== editingEvent.startTime) patch.startTime = editStartTime
+    if (editEndTime !== editingEvent.endTime) patch.endTime = editEndTime
+
+    if (Object.keys(patch).length === 0) {
+      setEditFormError('No changes to save.')
+      return
+    }
+
+    try {
+      const res = await fetch(`${API_URL}/${encodeURIComponent(editingEvent.name)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      })
+
+      if (!res.ok) {
+        const data = await res.json()
+        setEditFormError(data.error || 'Failed to update event')
+        return
+      }
+
+      await fetchData()
+      setEditingEvent(null)
+    } catch (err) {
+      setEditFormError(String(err))
+    }
+  }
+
   return (
     <>
       <EventCreateForm
@@ -239,6 +348,20 @@ export default function EventsManager({ initialEvents }: { initialEvents: Event[
       <div className="bg-white rounded-lg border border-gray-200 shadow-sm">
         <div className="px-6 py-4 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center gap-3">
           <h2 className="text-lg font-semibold text-gray-900 mr-auto">Events</h2>
+          <button
+            type="button"
+            onClick={handleFetchTrucksAtAllEvents}
+            className="bg-emerald-600 text-white text-sm font-medium rounded-md px-3 py-1.5 hover:bg-emerald-700 transition-colors"
+          >
+            Trucks at Every Event
+          </button>
+          <button
+            type="button"
+            onClick={handleFetchTrucksWithThreePlusEvents}
+            className="bg-indigo-600 text-white text-sm font-medium rounded-md px-3 py-1.5 hover:bg-indigo-700 transition-colors"
+          >
+            Trucks with 3+ Events
+          </button>
           <select
             value={viewMode}
             onChange={(e) => setViewMode(e.target.value as ViewMode)}
@@ -280,6 +403,122 @@ export default function EventsManager({ initialEvents }: { initialEvents: Event[
           </div>
         )}
 
+        {(divisionLoading || divisionTrucks.length > 0) && (
+          <div className="px-6 py-4 border-b border-gray-200 bg-emerald-50/40">
+            <h3 className="text-sm font-semibold text-emerald-800 mb-3">Trucks Scheduled for All Events</h3>
+            {divisionLoading ? (
+              <p className="text-sm text-emerald-700">Loading report...</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="text-emerald-900 border-b border-emerald-200">
+                    <tr>
+                      <th className="py-2 pr-4 font-medium">License Plate</th>
+                      <th className="py-2 pr-4 font-medium">Truck Name</th>
+                      <th className="py-2 pr-4 font-medium">Cuisine Type</th>
+                      <th className="py-2 font-medium">Fuel Type</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-gray-700">
+                    {divisionTrucks.map((truck) => (
+                      <tr key={truck.licensePlateNumber} className="border-b border-emerald-100 last:border-0">
+                        <td className="py-2 pr-4">{truck.licensePlateNumber}</td>
+                        <td className="py-2 pr-4">{truck.truckName}</td>
+                        <td className="py-2 pr-4">{truck.cuisineType}</td>
+                        <td className="py-2">{truck.fuelType}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {(havingLoading || havingRows.length > 0) && (
+          <div className="px-6 py-4 border-b border-gray-200 bg-indigo-50/40">
+            <h3 className="text-sm font-semibold text-indigo-800 mb-3">Trucks With At Least 3 Scheduled Events</h3>
+            {havingLoading ? (
+              <p className="text-sm text-indigo-700">Loading report...</p>
+            ) : havingRows.length === 0 ? (
+              <p className="text-sm text-indigo-700">No trucks currently meet this threshold.</p>
+            ) : (
+              <div className="space-y-2">
+                {havingRows.map((row) => (
+                  <div
+                    key={row.licensePlateNumber}
+                    className="rounded-md border border-indigo-100 bg-white px-3 py-2 text-sm flex items-center gap-3"
+                  >
+                    <span className="font-medium text-gray-900">{row.truckName}</span>
+                    <span className="font-mono text-xs text-gray-500">{row.licensePlateNumber}</span>
+                    <span className="ml-auto text-indigo-700 font-medium">{row.totalEvents} events</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {editingEvent && (
+          <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
+            <h3 className="text-sm font-medium text-gray-700 mb-3">Edit event: {editingEvent.name}</h3>
+            <form onSubmit={handleUpdate} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <select
+                value={editAddress}
+                onChange={(e) => setEditAddress(e.target.value)}
+                required
+                className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
+              >
+                <option value="">Select location...</option>
+                {locations.map((loc) => (
+                  <option key={loc.address} value={loc.address}>
+                    {loc.locationName} - {formatDisplayAddress(loc.address)}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="date"
+                value={editDate}
+                onChange={(e) => setEditDate(e.target.value)}
+                required
+                className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+              <input
+                type="time"
+                value={editStartTime}
+                onChange={(e) => setEditStartTime(e.target.value)}
+                required
+                className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+              <input
+                type="time"
+                value={editEndTime}
+                onChange={(e) => setEditEndTime(e.target.value)}
+                required
+                className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+              <div className="sm:col-span-2 flex items-center gap-3">
+                <button
+                  type="submit"
+                  className="bg-blue-600 text-white text-sm font-medium rounded-md px-4 py-2 hover:bg-blue-700 transition-colors"
+                >
+                  Save Changes
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelEdit}
+                  className="text-gray-600 hover:text-gray-800 text-sm font-medium transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+              {editFormError && (
+                <p className="sm:col-span-2 text-red-600 text-sm">{editFormError}</p>
+              )}
+            </form>
+          </div>
+        )}
+
         {loading ? (
           <p className="px-6 py-8 text-gray-400 text-sm text-center">Loading...</p>
         ) : viewMode === 'grouped' ? (
@@ -288,6 +527,7 @@ export default function EventsManager({ initialEvents }: { initialEvents: Event[
           <EventsListTable
             events={events}
             onDelete={handleDelete}
+            onEdit={handleStartEdit}
             onEventClick={(eventName) => router.push(`/events/${encodeURIComponent(eventName)}`)}
           />
         )}

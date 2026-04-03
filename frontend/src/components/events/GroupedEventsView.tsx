@@ -1,3 +1,5 @@
+import { formatDisplayDate, formatEventTimeRange } from '@/components/shared/displayFormatters'
+
 type Staff = {
   employeeNumber: number
   name: string
@@ -42,8 +44,12 @@ export default function GroupedEventsView({ grouped }: { grouped: TruckEventStaf
             <div key={event.eventName} className="border-b border-gray-100 last:border-0">
               <div className="px-6 py-2 pl-10 flex items-center gap-3 bg-white">
                 <span className="text-sm font-medium text-gray-700">{event.eventName}</span>
-                <span className="text-xs text-gray-400">{event.date}</span>
-                <span className="text-xs text-gray-400">{event.startTime} - {event.endTime}</span>
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                  {formatDisplayDate(event.date)}
+                </span>
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                  {formatEventTimeRange(event.startTime, event.endTime)}
+                </span>
                 <span className="text-xs text-gray-500 ml-auto">{event.staffCount} staff</span>
               </div>
               {event.staff.length > 0 && (

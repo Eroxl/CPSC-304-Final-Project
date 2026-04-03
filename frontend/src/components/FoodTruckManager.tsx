@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import FoodTruckTable from '@/components/food-truck/FoodTruckTable'
+import DataTable from '@/components/shared/DataTable'
 
 const API_URL = `${process.env.NEXT_PUBLIC_BACKEND_URL}/food-trucks`
 
@@ -22,8 +23,17 @@ type FoodTruckGroup = {
 }
 
 type GroupByField = 'none' | 'fuelType' | 'cuisineType'
+type ProjectableColumn = 'licensePlateNumber' | 'truckName' | 'cuisineType' | 'fuelType'
+type ProjectionRow = Partial<Record<ProjectableColumn, string>> & { __rowId: string }
 
 const FUEL_TYPES: FuelType[] = ['Diesel', 'Gasoline', 'Electric', 'Hybrid']
+
+const PROJECTABLE_COLUMNS: Array<{ key: ProjectableColumn; label: string }> = [
+  { key: 'licensePlateNumber', label: 'License Plate Number' },
+  { key: 'truckName', label: 'Truck Name' },
+  { key: 'cuisineType', label: 'Cuisine Type' },
+  { key: 'fuelType', label: 'Fuel Type' },
+]
 
 export default function FoodTruckManager({ initialTrucks }: { initialTrucks: FoodTruck[] }) {
   const [foodTrucks, setFoodTrucks] = useState<FoodTruck[]>(initialTrucks)
@@ -33,6 +43,10 @@ export default function FoodTruckManager({ initialTrucks }: { initialTrucks: Foo
 
   const [search, setSearch] = useState('')
   const [groupBy, setGroupBy] = useState<GroupByField>('none')
+  const [projectionColumns, setProjectionColumns] = useState<ProjectableColumn[]>(['licensePlateNumber'])
+  const [projectionRows, setProjectionRows] = useState<ProjectionRow[]>([])
+  const [projectionLoading, setProjectionLoading] = useState(false)
+  const [isProjectionMode, setIsProjectionMode] = useState(false)
 
   const [licensePlate, setLicensePlate] = useState('')
   const [truckName, setTruckName] = useState('')
@@ -59,6 +73,8 @@ export default function FoodTruckManager({ initialTrucks }: { initialTrucks: Foo
         setFoodTrucks(data)
         setGroups([])
       }
+      setProjectionRows([])
+      setIsProjectionMode(false)
       setError('')
     } catch (err) {
       setError(String(err))
@@ -130,6 +146,89 @@ export default function FoodTruckManager({ initialTrucks }: { initialTrucks: Foo
     } catch (err) {
       setError(String(err))
     }
+  }
+
+  const toggleProjectionColumn = (column: ProjectableColumn) => {
+    setProjectionColumns((previousColumns) => {
+      if (previousColumns.includes(column)) {
+        return previousColumns.filter((currentColumn) => currentColumn !== column)
+      }
+      return [...previousColumns, column]
+    })
+  }
+
+  const moveProjectionColumn = (index: number, direction: 'up' | 'down') => {
+    setProjectionColumns((previousColumns) => {
+      const targetIndex = direction === 'up' ? index - 1 : index + 1
+      if (targetIndex < 0 || targetIndex >= previousColumns.length) return previousColumns
+
+      const nextColumns = [...previousColumns]
+      const currentColumn = nextColumns[index]
+      nextColumns[index] = nextColumns[targetIndex]
+      nextColumns[targetIndex] = currentColumn
+      return nextColumns
+    })
+  }
+
+  const executeProjection = async () => {
+    if (projectionColumns.length === 0) {
+      setError('Select at least one column for projection.')
+      return
+    }
+
+    try {
+      setProjectionLoading(true)
+      const res = await fetch(`${API_URL}/projection`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ columnsInOrder: projectionColumns }),
+      })
+
+      if (!res.ok) {
+        const data = await res.json()
+        setError(data.error || 'Failed to run projection query')
+        return
+      }
+
+      const data = (await res.json()) as Array<Partial<Record<ProjectableColumn, string>>>
+      const rows = data.map((row, index) => ({
+        ...row,
+        __rowId: `projection-row-${index}`,
+      }))
+
+      setProjectionRows(rows)
+      setGroups([])
+      setIsProjectionMode(true)
+      setError('')
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setProjectionLoading(false)
+    }
+  }
+
+  const projectionTableColumns = projectionColumns.map((column) => ({
+    id: column,
+    header: PROJECTABLE_COLUMNS.find((projectableColumn) => projectableColumn.key === column)?.label ?? column,
+    render: (row: ProjectionRow) => row[column] ?? '—',
+  }))
+
+  const truckNameToPlateMap = new Map<string, string>(
+    [...initialTrucks, ...foodTrucks].map((truck) => [truck.truckName, truck.licensePlateNumber]),
+  )
+
+  const resolveProjectionLicensePlate = (row: ProjectionRow) => {
+    if (row.licensePlateNumber) return row.licensePlateNumber
+    if (row.truckName) return truckNameToPlateMap.get(row.truckName)
+    return undefined
+  }
+
+  const canNavigateProjectionRows = projectionRows.length > 0 && projectionRows.every((row) => Boolean(resolveProjectionLicensePlate(row)))
+
+  const handleProjectionRowClick = (row: ProjectionRow) => {
+    const licensePlateNumber = resolveProjectionLicensePlate(row)
+    if (!licensePlateNumber) return
+    handleRowClick(licensePlateNumber)
   }
 
   return (
@@ -209,14 +308,98 @@ export default function FoodTruckManager({ initialTrucks }: { initialTrucks: Foo
           </select>
         </div>
 
+        <div className="px-6 py-4 border-b border-gray-200 bg-gray-50 space-y-4">
+          <div>
+            <p className="text-sm font-medium text-gray-700">Projection Columns</p>
+            <p className="text-xs text-gray-500">Select columns and order them before running the projection query.</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {PROJECTABLE_COLUMNS.map((column) => {
+              const isChecked = projectionColumns.includes(column.key)
+              return (
+                <label key={column.key} className="flex items-center gap-2 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => toggleProjectionColumn(column.key)}
+                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  {column.label}
+                </label>
+              )
+            })}
+          </div>
+
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-500 mb-2">Selected Order</p>
+            {projectionColumns.length === 0 ? (
+              <p className="text-sm text-gray-400">No columns selected.</p>
+            ) : (
+              <div className="space-y-2">
+                {projectionColumns.map((column, index) => (
+                  <div key={column} className="flex items-center gap-3 bg-white border border-gray-200 rounded-md px-3 py-2">
+                    <span className="text-xs text-gray-400 w-6">{index + 1}</span>
+                    <span className="text-sm text-gray-700 flex-1">
+                      {PROJECTABLE_COLUMNS.find((projectableColumn) => projectableColumn.key === column)?.label ?? column}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => moveProjectionColumn(index, 'up')}
+                      disabled={index === 0}
+                      className="text-xs border border-gray-300 rounded px-2 py-1 disabled:opacity-40"
+                    >
+                      Up
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveProjectionColumn(index, 'down')}
+                      disabled={index === projectionColumns.length - 1}
+                      className="text-xs border border-gray-300 rounded px-2 py-1 disabled:opacity-40"
+                    >
+                      Down
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={executeProjection}
+              disabled={projectionLoading || projectionColumns.length === 0}
+              className="bg-gray-900 text-white text-sm font-medium rounded-md px-4 py-2 hover:bg-black transition-colors disabled:opacity-50"
+            >
+              {projectionLoading ? 'Running...' : 'Execute Projection'}
+            </button>
+          </div>
+        </div>
+
         {error && (
           <div className="px-6 py-3 bg-red-50 border-b border-red-200 text-red-700 text-sm">
             {error}
           </div>
         )}
 
-        {loading ? (
+        {loading || projectionLoading ? (
           <p className="px-6 py-8 text-gray-400 text-sm text-center">Loading...</p>
+        ) : isProjectionMode ? (
+          <>
+            {!canNavigateProjectionRows && projectionRows.length > 0 && (
+              <div className="px-6 py-3 bg-amber-50 border-b border-amber-200 text-amber-800 text-sm">
+                Include License Plate Number or Truck Name in the projection to enable row click-through to full truck details.
+              </div>
+            )}
+            <DataTable
+              data={projectionRows}
+              columns={projectionTableColumns}
+              rowKey={(row) => row.__rowId}
+              onRowClick={canNavigateProjectionRows ? handleProjectionRowClick : undefined}
+              emptyMessage="No food trucks found for this projection."
+            />
+          </>
         ) : groupBy !== 'none' ? (
           groups.length === 0 ? (
             <p className="px-6 py-8 text-gray-400 text-sm text-center">No food trucks yet. Add one above!</p>

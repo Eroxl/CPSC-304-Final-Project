@@ -59,6 +59,15 @@ const searchFoodTrucks = async (query: string) => {
 
 type GroupByField = 'fuelType' | 'cuisineType';
 
+type ProjectableFoodTruckColumn = 'licensePlateNumber' | 'truckName' | 'cuisineType' | 'fuelType';
+
+const PROJECTABLE_FOOD_TRUCK_COLUMNS: Record<ProjectableFoodTruckColumn, string> = {
+    licensePlateNumber: 'licenseplatenumber AS license_plate_number',
+    truckName: 'truckname AS truck_name',
+    cuisineType: 'cuisinetype AS cuisine_type',
+    fuelType: 'fueltype AS fuel_type',
+};
+
 type FoodTruckGroup = {
     groupValue: string;
     count: number;
@@ -89,6 +98,19 @@ const groupFoodTrucksBy = async (field: GroupByField): Promise<FoodTruckGroup[]>
         });
     }
     return groupsWithTrucks;
+};
+
+const projectFoodTrucks = async (columnsInOrder: ProjectableFoodTruckColumn[]) => {
+    const selectList = columnsInOrder
+        .map((column) => PROJECTABLE_FOOD_TRUCK_COLUMNS[column])
+        .join(', ');
+
+    const result = await sql.unsafe(`
+        SELECT ${selectList}
+        FROM FoodTruck
+    `);
+
+    return result as unknown as Array<Partial<FoodTruck>>;
 };
 
 const getFoodTruckByLicensePlate = async (
@@ -143,9 +165,10 @@ export {
     getAllFoodTrucks,
     searchFoodTrucks,
     groupFoodTrucksBy,
+    projectFoodTrucks,
     getFoodTruckByLicensePlate,
     deleteFoodTruck,
     getEventsForFoodTruck,
 };
 
-export type { GroupByField };
+export type { GroupByField, ProjectableFoodTruckColumn };

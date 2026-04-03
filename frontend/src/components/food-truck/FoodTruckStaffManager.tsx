@@ -10,8 +10,34 @@ type Staff = {
   roleType: string
 }
 
+type ConditionField = 'employeeNumber' | 'name' | 'phone' | 'roleType'
+type ConditionOperator =
+  | 'equals'
+  | 'not equals'
+  | 'less than'
+  | 'less than or equal to'
+  | 'greater than'
+  | 'greater than or equal to'
+  | 'contains'
+type ConditionConnector = 'and' | 'or'
+
+type SelectionCondition = {
+  id: string
+  field: ConditionField
+  operator: ConditionOperator
+  value: string
+  connector: ConditionConnector
+}
+
 const API_URL = `${process.env.NEXT_PUBLIC_BACKEND_URL}/food-trucks`
 const generateRandomEmployeeNumber = () => String(Math.floor(100000 + Math.random() * 900000))
+const createSelectionCondition = (): SelectionCondition => ({
+  id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  field: 'name',
+  operator: 'contains',
+  value: '',
+  connector: 'and',
+})
 
 export default function FoodTruckStaffManager({
   licensePlate,
@@ -29,6 +55,8 @@ export default function FoodTruckStaffManager({
   })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [selectionConditions, setSelectionConditions] = useState<SelectionCondition[]>([createSelectionCondition()])
+  const [selectionResults, setSelectionResults] = useState<Staff[] | null>(null)
 
   const refreshStaff = async () => {
     const staffRes = await fetch(`${API_URL}/staff`)
@@ -112,6 +140,71 @@ export default function FoodTruckStaffManager({
     }
   }
 
+  const handleSelectionConditionChange = (
+    id: string,
+    field: keyof Omit<SelectionCondition, 'id'>,
+    value: string,
+  ) => {
+    setSelectionConditions((prev) => prev.map((condition) => {
+      if (condition.id !== id) {
+        return condition
+      }
+
+      return {
+        ...condition,
+        [field]: value,
+      }
+    }))
+  }
+
+  const handleAddSelectionCondition = () => {
+    setSelectionConditions((prev) => [...prev, createSelectionCondition()])
+  }
+
+  const handleRemoveSelectionCondition = (id: string) => {
+    setSelectionConditions((prev) => {
+      if (prev.length === 1) {
+        return prev
+      }
+
+      return prev.filter((condition) => condition.id !== id)
+    })
+  }
+
+  const handleExecuteSelection = async () => {
+    setError('')
+
+    try {
+      setLoading(true)
+      const payload = {
+        conditions: selectionConditions.map((condition) => ({
+          field: condition.field,
+          operator: condition.operator,
+          value: condition.value,
+          connector: condition.connector,
+        })),
+      }
+
+      const res = await fetch(`${API_URL}/staff/selection`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+
+      if (!res.ok) {
+        const data = await res.json()
+        setError(data.error || 'Failed to execute staff selection query')
+        return
+      }
+
+      setSelectionResults(await res.json())
+    } catch (err) {
+      setError(String(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <div className="mt-6 space-y-6">
       <StaffManager
@@ -126,6 +219,12 @@ export default function FoodTruckStaffManager({
         }}
         onCreate={handleCreateStaff}
         onDelete={handleDeleteStaff}
+        selectionConditions={selectionConditions}
+        selectionResults={selectionResults}
+        onSelectionConditionChange={handleSelectionConditionChange}
+        onAddSelectionCondition={handleAddSelectionCondition}
+        onRemoveSelectionCondition={handleRemoveSelectionCondition}
+        onExecuteSelection={handleExecuteSelection}
       />
 
       {error && (

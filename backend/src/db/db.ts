@@ -6,6 +6,8 @@ import postgres from 'postgres';
 import { POSTGRES_DB, POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER } from "../lib/environmentVariables";
 
 const MIGRATIONS_DIR = path.join(__dirname, '..', '..', 'migrations');
+const SEEDS_DIR = path.join(__dirname, '..', '..', 'seeds');
+const DEFAULT_SEED_FILE = '001_seed_demo_data.sql';
 
 const sql = postgres({
   user: POSTGRES_USER,
@@ -51,11 +53,36 @@ const initializeDatabase = async () => {
             INSERT INTO _migrations (name) VALUES (${migration})
         `;
   }
-}
+};
 
-initializeDatabase().catch(err => {
+const runSeedScript = async () => {
+  const seedFile = process.env.SEED_FILE || DEFAULT_SEED_FILE;
+  const seedPath = path.join(SEEDS_DIR, seedFile);
+
+  if (!fs.existsSync(seedPath)) {
+    throw new Error(`Seed file not found: ${seedPath}`);
+  }
+
+  console.log(`Running seed script: ${seedFile}`);
+  const seedSQL = fs.readFileSync(seedPath, 'utf-8');
+  await sql.begin(async tx => {
+    await tx.unsafe(seedSQL);
+  });
+};
+
+const initializeDatabaseAndSeed = async () => {
+  await initializeDatabase();
+
+  // Default behavior: run seed on startup in development.
+  // Set RUN_SEED_ON_STARTUP=false to disable.
+  const runSeed = process.env.RUN_SEED_ON_STARTUP !== 'false';
+  if (runSeed) {
+    await runSeedScript();
+  }
+};
+
+initializeDatabaseAndSeed().catch(err => {
   console.error('Failed to initialize database:', err);
-
   process.exit(1);
 });
 

@@ -17,6 +17,24 @@ type Staff = {
     roleType: string;
 };
 
+type StaffSelectionField = 'employeeNumber' | 'name' | 'phone' | 'roleType';
+type StaffSelectionOperator =
+    | 'equals'
+    | 'not equals'
+    | 'less than'
+    | 'less than or equal to'
+    | 'greater than'
+    | 'greater than or equal to'
+    | 'contains';
+type StaffSelectionConnector = 'and' | 'or';
+
+type StaffSelectionCondition = {
+    field: StaffSelectionField;
+    operator: StaffSelectionOperator;
+    value: string | number;
+    connector: StaffSelectionConnector;
+};
+
 type StaffRole = 'Chef' | 'Cashier' | 'Driver';
 
 type EventScheduleWindow = {
@@ -37,6 +55,12 @@ type TruckEventStaff = {
         staffCount: number;
         staff: Staff[];
     }[];
+};
+
+type TruckEventCount = {
+    licensePlateNumber: string;
+    truckName: string;
+    totalEvents: number;
 };
 
 const EVENT_COLUMNS = sql`
@@ -83,6 +107,37 @@ const insertEvent = async (
     `;
 };
 
+type EventPatch = {
+    address?: string;
+    date?: string;
+    startTime?: string;
+    endTime?: string;
+};
+
+const updateEventByName = async (eventName: string, patch: EventPatch) => {
+    const normalizedEventName = eventName.trim().replace(/\s+/g, ' ');
+    const updates: Record<string, string> = {};
+
+    if (patch.address !== undefined) updates.address = patch.address;
+    if (patch.date !== undefined) updates.date = patch.date;
+    if (patch.startTime !== undefined) updates.starttime = patch.startTime;
+    if (patch.endTime !== undefined) updates.endtime = patch.endTime;
+
+    if (Object.keys(updates).length === 0) {
+        return null;
+    }
+
+    const result = await sql`
+        UPDATE Event
+        SET ${sql(updates)}
+        WHERE LOWER(REGEXP_REPLACE(TRIM(name), '\\s+', ' ', 'g')) = LOWER(${normalizedEventName})
+        RETURNING ${EVENT_COLUMNS}
+    `;
+
+    if (result.length === 0) return null;
+    return result[0] as unknown as Event;
+};
+
 const deleteEvent = async (name: string) => {
     const normalizedName = name.trim().replace(/\s+/g, ' ');
 
@@ -124,6 +179,84 @@ const getAllStaff = async () => {
         ORDER BY name
     `;
 
+    return result as unknown as Staff[];
+};
+
+const STAFF_SELECTION_FIELD_COLUMNS: Record<StaffSelectionField, string> = {
+    employeeNumber: 'employeenumber',
+    name: 'name',
+    phone: 'phone',
+    roleType: 'roletype',
+};
+
+const STAFF_SELECTION_OPERATOR_SQL: Record<StaffSelectionOperator, string> = {
+    'equals': '=',
+    'not equals': '!=',
+    'less than': '<',
+    'less than or equal to': '<=',
+    'greater than': '>',
+    'greater than or equal to': '>=',
+    'contains': 'ILIKE',
+};
+
+const STAFF_SELECTION_OPERATORS = new Set<StaffSelectionOperator>(Object.keys(STAFF_SELECTION_OPERATOR_SQL) as StaffSelectionOperator[]);
+const STAFF_SELECTION_CONNECTORS = new Set<StaffSelectionConnector>(['and', 'or']);
+
+const getStaffSelectionColumn = (field: StaffSelectionField, operator: StaffSelectionOperator) => {
+    const baseColumn = STAFF_SELECTION_FIELD_COLUMNS[field];
+    if (field === 'employeeNumber' && operator === 'contains') {
+        return `${baseColumn}::text`;
+    }
+
+    return baseColumn;
+};
+
+const searchStaffByConditions = async (conditions: StaffSelectionCondition[]) => {
+    if (conditions.length === 0) {
+        return getAllStaff();
+    }
+
+    const whereParts: string[] = [];
+    const parameterValues: Array<string | number> = [];
+
+    for (let index = 0; index < conditions.length; index += 1) {
+        const condition = conditions[index];
+        const { field, operator, value } = condition;
+
+        if (!(field in STAFF_SELECTION_FIELD_COLUMNS)) {
+            throw new Error(`Invalid staff selection field: ${field}`);
+        }
+
+        if (!STAFF_SELECTION_OPERATORS.has(operator)) {
+            throw new Error(`Invalid staff selection operator: ${operator}`);
+        }
+
+        if (index > 0 && !STAFF_SELECTION_CONNECTORS.has(condition.connector)) {
+            throw new Error(`Invalid staff selection connector: ${condition.connector}`);
+        }
+
+        const paramPosition = parameterValues.length + 1;
+        const connectorPrefix = index === 0 ? '' : `${condition.connector.toUpperCase()} `;
+        const column = getStaffSelectionColumn(field, operator);
+        const sqlOperator = STAFF_SELECTION_OPERATOR_SQL[operator];
+        const sqlValue = operator === 'contains' ? `%${value}%` : value;
+
+        whereParts.push(`${connectorPrefix}${column} ${sqlOperator} $${paramPosition}`);
+        parameterValues.push(sqlValue);
+    }
+
+    const staffQuery = `
+        SELECT
+            employeenumber AS employee_number,
+            name,
+            phone,
+            roletype AS role_type
+        FROM Staff
+        WHERE ${whereParts.join(' ')}
+        ORDER BY name
+    `;
+
+    const result = await sql.unsafe(staffQuery, parameterValues);
     return result as unknown as Staff[];
 };
 
@@ -317,6 +450,30 @@ const unassignTruckFromEvent = async (eventName: string, licensePlateNumber: str
     return result.length > 0;
 };
 
+const getTrucksScheduledForAllEvents = async () => {
+    const result = await sql`
+        SELECT
+            ft.licenseplatenumber AS license_plate_number,
+            ft.truckname AS truck_name,
+            ft.cuisinetype AS cuisine_type,
+            ft.fueltype AS fuel_type
+        FROM FoodTruck ft
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM Event e
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM Schedules s
+                WHERE LOWER(TRIM(s.licenseplatenumber)) = LOWER(TRIM(ft.licenseplatenumber))
+                  AND LOWER(REGEXP_REPLACE(TRIM(s.eventname), '\\s+', ' ', 'g')) = LOWER(REGEXP_REPLACE(TRIM(e.name), '\\s+', ' ', 'g'))
+            )
+        )
+        ORDER BY ft.truckname
+    `;
+
+    return result as unknown as ScheduledTruck[];
+};
+
 /**
  * Nested group by: trucks → their events → staff at each event
  * With HAVING filters:
@@ -402,13 +559,31 @@ const getEventsGroupedByTruck = async (
     return result;
 };
 
+const getTrucksWithAtLeastThreeEvents = async (): Promise<TruckEventCount[]> => {
+    const result = await sql`
+        SELECT
+            ft.licenseplatenumber AS license_plate_number,
+            ft.truckname AS truck_name,
+            COUNT(s.eventname)::int AS total_events
+        FROM FoodTruck ft
+        JOIN Schedules s ON ft.licenseplatenumber = s.licenseplatenumber
+        GROUP BY ft.licenseplatenumber, ft.truckname
+        HAVING COUNT(s.eventname) >= 3
+        ORDER BY total_events DESC, ft.truckname
+    `;
+
+    return result as unknown as TruckEventCount[];
+};
+
 export {
     getAllEvents,
     getEventByName,
     insertEvent,
+    updateEventByName,
     deleteEvent,
     getTrucksScheduledForEvent,
     getAllStaff,
+    searchStaffByConditions,
     getStaffByEmployeeNumber,
     insertStaff,
     deleteStaff,
@@ -418,5 +593,14 @@ export {
     unassignStaffFromTruckAtEvent,
     assignTruckToEvent,
     unassignTruckFromEvent,
+    getTrucksScheduledForAllEvents,
     getEventsGroupedByTruck,
+    getTrucksWithAtLeastThreeEvents,
+};
+
+export type {
+    StaffSelectionField,
+    StaffSelectionOperator,
+    StaffSelectionConnector,
+    StaffSelectionCondition,
 };

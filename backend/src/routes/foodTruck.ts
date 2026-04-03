@@ -4,15 +4,30 @@ import {
     getAllFoodTrucks,
     searchFoodTrucks,
     groupFoodTrucksBy,
+    projectFoodTrucks,
     getFoodTruckByLicensePlate,
     insertFoodTruck,
     deleteFoodTruck,
     getEventsForFoodTruck,
 } from '../db/queries/foodTruck';
-import type { GroupByField } from '../db/queries/foodTruck';
-import { getAllStaff, getStaffByEmployeeNumber, insertStaff, deleteStaff } from '../db/queries/event';
+import type { GroupByField, ProjectableFoodTruckColumn } from '../db/queries/foodTruck';
+import {
+    getAllStaff,
+    getStaffByEmployeeNumber,
+    insertStaff,
+    deleteStaff,
+    searchStaffByConditions,
+} from '../db/queries/event';
+import type { StaffSelectionCondition } from '../db/queries/event';
 
 const generateRandomEmployeeNumber = () => Math.floor(100000 + Math.random() * 900000);
+
+const PROJECTABLE_COLUMNS: ProjectableFoodTruckColumn[] = [
+    'licensePlateNumber',
+    'truckName',
+    'cuisineType',
+    'fuelType',
+];
 
 const router = Router();
 
@@ -110,6 +125,76 @@ router.post('/staff', async (req, res) => {
             return;
         }
         res.status(500).json({ error: 'Failed to create staff member' });
+    }
+});
+
+router.post('/staff/selection', async (req, res) => {
+    const { conditions } = req.body as { conditions?: StaffSelectionCondition[] };
+
+    if (!Array.isArray(conditions)) {
+        res.status(400).json({ error: 'conditions must be an array' });
+        return;
+    }
+
+    try {
+        const normalizedConditions = conditions.map((condition) => ({
+            field: condition.field,
+            operator: condition.operator,
+            value: condition.value,
+            connector: condition.connector,
+        }));
+
+        const staff = await searchStaffByConditions(normalizedConditions);
+        res.json(staff);
+    } catch (err: any) {
+        console.error(err);
+        if (typeof err.message === 'string' && err.message.startsWith('Invalid staff selection')) {
+            res.status(400).json({ error: err.message });
+            return;
+        }
+        res.status(500).json({ error: 'Failed to run staff selection query' });
+    }
+});
+
+router.post('/projection', async (req, res) => {
+    const { columnsInOrder } = req.body as { columnsInOrder?: unknown };
+
+    if (!Array.isArray(columnsInOrder)) {
+        res.status(400).json({ error: 'columnsInOrder must be an array' });
+        return;
+    }
+
+    if (columnsInOrder.length === 0) {
+        res.status(400).json({ error: 'columnsInOrder must contain at least one column' });
+        return;
+    }
+
+    if (!columnsInOrder.every((column) => typeof column === 'string')) {
+        res.status(400).json({ error: 'columnsInOrder must only include string column names' });
+        return;
+    }
+
+    const typedColumns = columnsInOrder as string[];
+    const hasInvalidColumn = typedColumns.some((column) => !PROJECTABLE_COLUMNS.includes(column as ProjectableFoodTruckColumn));
+    if (hasInvalidColumn) {
+        res.status(400).json({
+            error: `columnsInOrder contains invalid columns. Allowed: ${PROJECTABLE_COLUMNS.join(', ')}`,
+        });
+        return;
+    }
+
+    const uniqueColumns = new Set(typedColumns);
+    if (uniqueColumns.size !== typedColumns.length) {
+        res.status(400).json({ error: 'columnsInOrder must not contain duplicates' });
+        return;
+    }
+
+    try {
+        const rows = await projectFoodTrucks(typedColumns as ProjectableFoodTruckColumn[]);
+        res.json(rows);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to run food truck projection query' });
     }
 });
 

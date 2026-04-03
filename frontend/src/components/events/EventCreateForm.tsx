@@ -1,3 +1,5 @@
+import { formatDisplayAddress } from '@/components/shared/displayFormatters'
+
 type Location = {
   address: string
   locationName: string
@@ -65,7 +67,7 @@ export default function EventCreateForm({
             <option value="">Select location...</option>
             {locations.map((loc) => (
               <option key={loc.address} value={loc.address}>
-                {loc.locationName} - {loc.address}
+                {loc.locationName} - {formatDisplayAddress(loc.address)}
               </option>
             ))}
           </select>
